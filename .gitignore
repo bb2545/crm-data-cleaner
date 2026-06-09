@@ -1,0 +1,25 @@
+﻿# Customer data — never upload to GitHub
+data/input/
+data/output/
+
+# Reports contain customer statistics
+reports/
+
+# Python cache files
+__pycache__/
+*.pyc
+*.pyo
+
+# pytest cache
+.pytest_cache/
+
+# Virtual environment
+venv/
+.env
+
+# Windows system files
+Thumbs.db
+desktop.ini
+
+# Sample data files
+*.csv
