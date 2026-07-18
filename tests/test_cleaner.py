@@ -3,12 +3,12 @@ test_cleaner.py
 ===============
 Unit tests for CRM Data Cleaner v1.5
 
-รันด้วย: pytest tests/
-รันแบบ verbose: pytest tests/ -v
-รันแค่ test เดียว: pytest tests/ -v -k "test_format_phone"
+Run with:    pytest tests/
+Verbose:     pytest tests/ -v
+Single test: pytest tests/ -v -k "test_format_phone"
 
-แต่ละ test function ทดสอบ "หนึ่งฟังก์ชัน หนึ่งกรณี"
-ถ้า test ไหน FAIL แสดงว่าโค้ดใน cleaner.py มีปัญหา
+Each test function checks "one function, one scenario".
+If a test FAILS, it means something in cleaner.py is broken.
 """
 
 import sys
@@ -17,8 +17,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-# ── บอก Python ให้หา cleaner.py ใน src/ ──────────────────────
-# เพราะ test อยู่ใน tests/ แต่โค้ดอยู่ใน src/
+# ── Tell Python where to find cleaner.py in src/ ──────────────
+# The tests live in tests/, but the code lives in src/
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from cleaner import (
@@ -32,152 +32,155 @@ from cleaner import (
 
 
 # ============================================================
-# ทดสอบ format_phone()
-# ทำไมต้องทดสอบ: เป็นฟังก์ชันที่ซับซ้อนที่สุด
-# รับ input หลายรูปแบบ ต้องได้ output มาตรฐานเดียวกันเสมอ
+# Tests for format_phone()
+# Why this needs testing: it's the most complex function here —
+# it accepts many input formats and must always produce the
+# same standardized output.
 # ============================================================
 
 class TestFormatPhone:
-    """ทดสอบการจัดรูปแบบเบอร์โทร US"""
+    """Tests US phone number formatting"""
 
     def test_already_standard(self):
-        """เบอร์ที่ถูกต้องอยู่แล้ว ไม่ควรเปลี่ยน"""
+        """A number already in the correct format should stay unchanged"""
         assert format_phone("(415) 555-0182") == "(415) 555-0182"
 
     def test_digits_only(self):
-        """เบอร์ 10 หลักล้วน ไม่มีวงเล็บหรือขีด"""
+        """10 plain digits, no parentheses or dashes"""
         assert format_phone("4155550182") == "(415) 555-0182"
 
     def test_dashes(self):
-        """เบอร์คั่นด้วยขีด"""
+        """Number separated by dashes"""
         assert format_phone("415-555-0182") == "(415) 555-0182"
 
     def test_dots(self):
-        """เบอร์คั่นด้วยจุด"""
+        """Number separated by dots"""
         assert format_phone("415.555.0182") == "(415) 555-0182"
 
     def test_spaces(self):
-        """เบอร์คั่นด้วยช่องว่าง"""
+        """Number separated by spaces"""
         assert format_phone("415 555 0182") == "(415) 555-0182"
 
     def test_plus_1_prefix(self):
-        """+1 นำหน้า (US country code) ต้องตัดออก"""
+        """Leading +1 (US country code) must be stripped"""
         assert format_phone("+14155550182") == "(415) 555-0182"
 
     def test_plus_1_with_dashes(self):
-        """+1 พร้อมขีด"""
+        """+1 with dashes"""
         assert format_phone("+1-415-555-0182") == "(415) 555-0182"
 
     def test_too_short_flagged_invalid(self):
-        """เบอร์สั้นเกินไป ต้อง flag INVALID"""
+        """A number that's too short must be flagged INVALID"""
         result = format_phone("5550182")
         assert result.startswith("INVALID:")
 
     def test_nan_returns_nan(self):
-        """ค่าว่าง (NaN) ต้องคืน NaN กลับ ไม่ใช่ string"""
+        """A missing value (NaN) must return NaN, not a string"""
         result = format_phone(float("nan"))
         assert pd.isna(result)
 
     def test_text_flagged_invalid(self):
-        """ข้อความที่ไม่ใช่เบอร์ ต้อง flag INVALID"""
+        """Text that isn't a phone number must be flagged INVALID"""
         result = format_phone("not-a-phone")
         assert result.startswith("INVALID:")
 
 
 # ============================================================
-# ทดสอบ validate_email()
-# ทำไมต้องทดสอบ: มี logic หลายชั้น (ASCII check + regex)
-# bug ที่เจอจริงคือ non-ASCII ผ่าน validate ได้
+# Tests for validate_email()
+# Why this needs testing: it has multiple layers of logic
+# (ASCII check + regex). A real bug found in production was
+# non-ASCII characters passing validation.
 # ============================================================
 
 class TestValidateEmail:
-    """ทดสอบการตรวจสอบรูปแบบอีเมล"""
+    """Tests email format validation"""
 
     def test_valid_email(self):
-        """อีเมลปกติต้องผ่าน"""
+        """A normal email must pass"""
         assert validate_email("john@acme.com") is True
 
     def test_valid_subdomain(self):
-        """อีเมลที่มี subdomain"""
+        """Email with a subdomain"""
         assert validate_email("john@mail.acme.com") is True
 
     def test_missing_at(self):
-        """ไม่มี @ ต้องไม่ผ่าน"""
+        """Missing @ must fail"""
         assert validate_email("johngmail.com") is False
 
     def test_missing_domain(self):
-        """มี @ แต่ไม่มี domain"""
+        """Has @ but no domain"""
         assert validate_email("john@") is False
 
     def test_missing_local(self):
-        """ไม่มี local part"""
+        """Missing the local part"""
         assert validate_email("@gmail.com") is False
 
     def test_missing_tld(self):
-        """ไม่มี TLD เช่น .com"""
+        """Missing a TLD, e.g. .com"""
         assert validate_email("john@gmail") is False
 
     def test_nan_is_invalid(self):
-        """NaN ต้องไม่ผ่าน"""
+        """NaN must fail"""
         assert validate_email(float("nan")) is False
 
     def test_non_ascii_is_invalid(self):
         """
-        ตัวอักษรไทยใน email = พิมพ์ผิด = invalid
-        นี่คือ bug ที่เจอจากข้อมูลจริง
-        เช่น natwuฒ.buญrat@gmail.com
+        Thai characters in an email = a typing mistake = invalid.
+        This is a real bug found in production data.
+        Example: natwuฒ.buญrat@gmail.com
         """
         assert validate_email("natwuฒ.buญrat@gmail.com") is False
 
     def test_non_ascii_with_valid_structure_is_invalid(self):
         """
-        แม้โครงสร้างถูก (มี @ มี .) แต่มีตัวไทย = invalid
-        validate_email ต้องจับได้
+        Even with a valid structure (has @ and .), Thai characters
+        still make it invalid — validate_email must catch this.
         """
         assert validate_email("user@gมail.com") is False
 
     def test_all_caps_is_valid(self):
-        """ALL CAPS ยังเป็น valid email (แค่ไม่สวย)"""
+        """ALL CAPS is still a valid email (just not pretty)"""
         assert validate_email("JOHN@GMAIL.COM") is True
 
 
 # ============================================================
-# ทดสอบ flag_typo_domain()
-# ทำไมต้องทดสอบ: มี bug ที่เจอจริง
-# non-ASCII email ถูก flag เป็น TYPO? แทนที่จะเป็น INVALID
+# Tests for flag_typo_domain()
+# Why this needs testing: a real bug was found where a
+# non-ASCII email got flagged as TYPO? instead of INVALID.
 # ============================================================
 
 class TestFlagTypoDomain:
-    """ทดสอบการตรวจจับ domain ที่น่าจะพิมพ์ผิด"""
+    """Tests detection of likely domain typos"""
 
     def test_gmail_typo(self):
-        """gamil.com ต้อง flag"""
+        """gamil.com must be flagged"""
         result = flag_typo_domain("john@gamil.com")
         assert result.startswith("TYPO?")
         assert "gmail.com" in result
 
     def test_gmail_con_typo(self):
-        """.con แทน .com ต้อง flag"""
+        """.con instead of .com must be flagged"""
         result = flag_typo_domain("john@gmail.con")
         assert result.startswith("TYPO?")
 
     def test_correct_domain_unchanged(self):
-        """domain ถูกต้อง ไม่ต้องแตะ"""
+        """A correct domain must be left untouched"""
         assert flag_typo_domain("john@gmail.com") == "john@gmail.com"
 
     def test_apple_me_com_unchanged(self):
         """
-        @me.com เป็น Apple email ที่ถูกต้อง
-        ห้าม flag เป็น TYPO เด็ดขาด
+        @me.com is a legitimate Apple email domain —
+        it must never be flagged as a TYPO.
         """
         assert flag_typo_domain("user@me.com") == "user@me.com"
 
     def test_skips_already_invalid(self):
         """
-        BUG FIX TEST — bug ที่เจอจริงจากข้อมูลลูกค้า
-        email ที่ขึ้นต้น INVALID: แล้ว ต้องไม่ถูก flag เป็น TYPO? ซ้ำ
+        BUG FIX TEST — a real bug found in customer data.
+        An email already prefixed with INVALID: must not be
+        re-flagged as TYPO? on top of that.
 
-        ถ้า test นี้ fail = bug กลับมาแล้ว!
+        If this test fails, the bug is back!
         """
         already_invalid = "INVALID: yupin.aiprpฝ@yahoo.com"
         result = flag_typo_domain(already_invalid)
@@ -186,35 +189,36 @@ class TestFlagTypoDomain:
 
     def test_non_ascii_email_unchanged(self):
         """
-        BUG FIX TEST — email ที่มีตัวไทย
-        ต้องไม่ถูก flag เป็น TYPO? (ถูกจัดการโดย validate_email แล้ว)
+        BUG FIX TEST — an email containing Thai characters
+        must not be flagged as TYPO? (already handled by
+        validate_email).
         """
         thai_email = "natwuฒ@gmail.com"
         result = flag_typo_domain(thai_email)
         assert not result.startswith("TYPO?")
 
     def test_nan_unchanged(self):
-        """NaN ต้องคืน NaN กลับ"""
+        """NaN must return NaN"""
         result = flag_typo_domain(float("nan"))
         assert pd.isna(result)
 
 
 # ============================================================
-# ทดสอบ handle_missing()
-# ทำไมต้องทดสอบ: เป็น business logic สำคัญ
-# ตัดสินใจว่าลูกค้าคนไหนถูกลบ
+# Tests for handle_missing()
+# Why this needs testing: this is critical business logic —
+# it decides which customers get dropped.
 # ============================================================
 
 class TestHandleMissing:
-    """ทดสอบการจัดการค่าที่หายไป"""
+    """Tests handling of missing values"""
 
     def _make_df(self, rows):
-        """helper: สร้าง DataFrame จาก list of dict"""
+        """helper: build a DataFrame from a list of dicts"""
         return pd.DataFrame(rows)
 
     def test_drops_row_with_no_phone_no_email(self):
         """
-        ไม่มีทั้งเบอร์และอีเมล = ติดต่อไม่ได้ = ลบทิ้ง
+        No phone AND no email = unreachable = drop the row.
         """
         df = self._make_df([
             {"name": "John",  "phone": "(415) 555-0182", "email": "john@acme.com"},
@@ -226,7 +230,7 @@ class TestHandleMissing:
         assert "Ghost" not in result["name"].values
 
     def test_keeps_row_with_phone_only(self):
-        """มีเบอร์แต่ไม่มีอีเมล = ยังติดต่อได้ = เก็บไว้"""
+        """Has phone but no email = still reachable = keep it"""
         df = self._make_df([
             {"name": "Jane", "phone": "(415) 555-0199", "email": None},
         ])
@@ -236,7 +240,7 @@ class TestHandleMissing:
         assert result.iloc[0]["email"] == "N/A"
 
     def test_keeps_row_with_email_only(self):
-        """มีอีเมลแต่ไม่มีเบอร์ = ยังติดต่อได้ = เก็บไว้"""
+        """Has email but no phone = still reachable = keep it"""
         df = self._make_df([
             {"name": "Bob", "phone": None, "email": "bob@acme.com"},
         ])
@@ -245,7 +249,7 @@ class TestHandleMissing:
         assert result.iloc[0]["phone"] == "N/A"
 
     def test_fills_missing_name_with_unknown(self):
-        """ไม่มีชื่อ = ใส่ Unknown"""
+        """No name = fill with Unknown"""
         df = self._make_df([
             {"name": None, "phone": "(415) 555-0182", "email": "x@x.com"},
         ])
@@ -253,7 +257,7 @@ class TestHandleMissing:
         assert result.iloc[0]["name"] == "Unknown"
 
     def test_clean_row_untouched(self):
-        """แถวที่ครบทุกอย่างต้องไม่ถูกแตะ"""
+        """A row with everything present must be left untouched"""
         df = self._make_df([
             {"name": "Alice", "phone": "(415) 555-0100", "email": "alice@acme.com"},
         ])
@@ -263,19 +267,19 @@ class TestHandleMissing:
 
 
 # ============================================================
-# ทดสอบ remove_duplicates()
-# ทำไมต้องทดสอบ: ต้องรันหลัง clean เสมอ
-# ถ้ารันก่อน clean อาจลบไม่ครบ
+# Tests for remove_duplicates()
+# Why this needs testing: it must always run after cleaning.
+# Running it before cleaning can miss duplicates.
 # ============================================================
 
 class TestRemoveDuplicates:
-    """ทดสอบการลบข้อมูลซ้ำ"""
+    """Tests duplicate removal"""
 
     def _make_df(self, rows):
         return pd.DataFrame(rows)
 
     def test_removes_exact_duplicate(self):
-        """แถวเหมือนกัน 100% เหลือแค่ 1"""
+        """Rows that are 100% identical are reduced to one"""
         df = self._make_df([
             {"name": "John", "phone": "(415) 555-0182", "email": "john@acme.com"},
             {"name": "John", "phone": "(415) 555-0182", "email": "john@acme.com"},
@@ -285,7 +289,7 @@ class TestRemoveDuplicates:
         assert len(result) == 1
 
     def test_keeps_different_records(self):
-        """แถวต่างกัน ต้องไม่ถูกลบ"""
+        """Different rows must not be removed"""
         df = self._make_df([
             {"name": "John", "phone": "(415) 555-0182", "email": "john@acme.com"},
             {"name": "Jane", "phone": "(415) 555-0199", "email": "jane@acme.com"},
@@ -295,7 +299,7 @@ class TestRemoveDuplicates:
         assert len(result) == 2
 
     def test_keeps_first_occurrence(self):
-        """เจอซ้ำ เก็บแถวแรก ลบแถวหลัง"""
+        """When a duplicate is found, keep the first row and drop the later one"""
         df = self._make_df([
             {"name": "John A", "phone": "(415) 555-0182", "email": "john@acme.com"},
             {"name": "John B", "phone": "(415) 555-0182", "email": "john@acme.com"},
@@ -304,7 +308,7 @@ class TestRemoveDuplicates:
         assert result.iloc[0]["name"] == "John A"
 
     def test_same_phone_different_email_not_duplicate(self):
-        """เบอร์เดียวกันแต่อีเมลต่างกัน = คนละคน = ไม่ลบ"""
+        """Same phone but different email = different person = don't remove"""
         df = self._make_df([
             {"name": "John", "phone": "(415) 555-0182", "email": "john@work.com"},
             {"name": "John", "phone": "(415) 555-0182", "email": "john@home.com"},
@@ -313,7 +317,7 @@ class TestRemoveDuplicates:
         assert removed == 0
 
     def test_empty_dataframe(self):
-        """DataFrame ว่างเปล่า ต้องไม่พัง"""
+        """An empty DataFrame must not crash"""
         df = pd.DataFrame(columns=["name", "phone", "email"])
         result, removed = remove_duplicates(df)
         assert removed == 0
