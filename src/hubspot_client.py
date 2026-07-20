@@ -122,6 +122,7 @@ def update_one_contact(api_key: str, hubspot_id: str, row: dict) -> None:
             "lastname": last,
             "phone": _clean_for_hubspot(row.get("phone")),
             "email": _clean_for_hubspot(row.get("email")),
+            "needs_review": False,  
         }
         # Drop any key whose value is None — PATCH only touches keys
         # that are actually present, so omitting a key leaves that

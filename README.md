@@ -207,6 +207,7 @@ HubSpot**, never saved into a live CRM field.
 | Empty string vs null | An empty HubSpot field returns `""`, not null; it's treated as missing on read. v2: normalize both at fetch time. |
 | Email typo detection covers ~20 common domains | Same list as Stage 1. v2: expanded domain list. |
 
+| No post-write verification | Writes are confirmed only by HTTP success, not by re-fetching. A sample-based verification pass (e.g. re-fetch 10% of updated contacts) is a planned v2 safeguard, especially for boolean/flag fields that can silently go stale if a write path is missing (see bug history). |
 ---
 
 ## Version history
