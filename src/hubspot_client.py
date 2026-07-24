@@ -101,11 +101,24 @@ def _clean_for_hubspot(value):
         return None
     return value
 
-
 def update_one_contact(api_key: str, hubspot_id: str, row: dict) -> None:
     """
     Update a single HubSpot contact via PATCH.
-    ...
+
+    Cleaning and duplicate-flagging are independent concerns:
+
+    - Cleaning (phone formatting, name/email standardization) is
+      non-destructive and always safe, so it runs for every contact —
+      including ones flagged as possible duplicates.
+    - The needs_review flag only marks a contact for human attention.
+      It never merges or deletes anything, so it doesn't need to block
+      basic hygiene.
+
+    needs_review is always written explicitly (True or False) so a
+    stale True from an earlier run can clear itself once the contact
+    is no longer flagged.
+
+    Raises on failure (caller is responsible for retry logic).
     """
     url = f"https://api.hubapi.com/crm/v3/objects/contacts/{hubspot_id}"
     headers = {
@@ -113,21 +126,20 @@ def update_one_contact(api_key: str, hubspot_id: str, row: dict) -> None:
         "Content-Type": "application/json",
     }
 
-    if row.get("needs_review"):
-        properties = {"needs_review": True}
-    else:
-        first, last = _split_name(row.get("name"))
-        properties = {
-            "firstname": first,
-            "lastname": last,
-            "phone": _clean_for_hubspot(row.get("phone")),
-            "email": _clean_for_hubspot(row.get("email")),
-            "needs_review": False,  
-        }
-        # Drop any key whose value is None — PATCH only touches keys
-        # that are actually present, so omitting a key leaves that
-        # field in HubSpot completely untouched.
-        properties = {k: v for k, v in properties.items() if v is not None}
+    first, last = _split_name(row.get("name"))
+    properties = {
+        "firstname": first,
+        "lastname": last,
+        "phone": _clean_for_hubspot(row.get("phone")),
+        "email": _clean_for_hubspot(row.get("email")),
+    }
+    # Drop keys whose value is None — PATCH only touches keys that are
+    # present, so omitting one leaves that HubSpot field untouched.
+    properties = {k: v for k, v in properties.items() if v is not None}
+
+    # Always written, in both directions — False must be sent explicitly
+    # or a stale True would never clear.
+    properties["needs_review"] = bool(row.get("needs_review"))
 
     resp = requests.patch(url, headers=headers, json={"properties": properties}, timeout=10)
     resp.raise_for_status()
