@@ -66,8 +66,9 @@ quality never has a chance to silently degrade between cleanups.
 
 ## 🎬 Demo
 
-Video walkthrough coming soon (recording batched together with
-Portfolio 2 — Speed-to-Lead Engine).
+[Watch the full walkthrough](https://youtu.be/aZopMos2yyc) — from a live
+HubSpot contact list with real data issues, through a scheduled run, to
+the same contact record showing a cleaned, reformatted phone number.
 
 ---
 
